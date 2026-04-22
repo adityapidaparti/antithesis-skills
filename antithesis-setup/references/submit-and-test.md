@@ -7,19 +7,17 @@ How to test locally and submit to Antithesis.
 Before submitting to Antithesis, test locally:
 
 - Use `podman compose` if available; fall back to `docker compose`.
-- Export a datetime `BUILD_TAG` in the current shell: `export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ)`. Both compose files reference `${BUILD_TAG:?...}`, so the same shell session must drive build, `snouty validate`, and `snouty run` — `snouty validate` invokes compose internals that also need the variable resolved.
-- Verify that the build compose builds using either `podman compose -f /path/to/antithesis/build/docker-compose.yaml build` or `docker compose -f /path/to/antithesis/build/docker-compose.yaml build`. Use `run_in_background: true` for this command to avoid timeouts.
+- Verify that the compose file builds using either `podman compose -f /path/to/config/docker-compose.yaml build` or `docker compose -f /path/to/config/docker-compose.yaml build`. Use `run_in_background: true` for this command to avoid timeouts.
 - Run any language-specific local instrumentation checks described in `references/instrumentation.md`, such as `nm` or `ldd`, before relying on the first Antithesis run to catch packaging mistakes.
-- Verify that all built images target `amd64`. For each locally built image, run `podman image inspect "<image>:$BUILD_TAG" --format '{{.Architecture}}'` (or `docker image inspect`) and confirm the output is `amd64`. If any image reports `arm64`, the `platform: linux/amd64` directive is missing or ineffective — fix the build compose before proceeding.
+- Verify that all built images target `amd64`. For each locally built image, run `podman image inspect <image> --format '{{.Architecture}}'` (or `docker image inspect <image> --format '{{.Architecture}}'`) and confirm the output is `amd64`. If any image reports `arm64`, the `platform: linux/amd64` directive is missing or ineffective — fix the compose file before proceeding.
 - Use `snouty validate /path/to/config-dir` to ensure that the compose setup can reach setup complete and any configured test-templates work.
 - This step is not complete until you can test the deployment locally and prove the harness is ready for workload execution.
 
 ## Preparing Submission
 
 - Review all files in the antithesis directory.
-- Set `BUILD_TAG` in the shell you will submit from: `export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ)`. Both compose files interpolate it, so build and `snouty run` must share a shell session.
-- Build images first: `podman compose -f antithesis/build/docker-compose.yaml build` (or `docker compose` if podman is unavailable). The `platform: linux/amd64` directive in each service ensures builds target x86-64 even on ARM hosts. Use `run_in_background: true` for this command to avoid timeouts.
-- Snouty handles the rest: it consumes `antithesis/config/`, interpolates env vars (including `BUILD_TAG`), pushes the resolved image tags, and launches the run.
+- Build images first: `podman compose -f antithesis/config/docker-compose.yaml build` (or `docker compose` if podman is unavailable). The `platform: linux/amd64` directive in each service ensures builds target x86-64 even on ARM hosts. Use `run_in_background: true` for this command to avoid timeouts.
+- Snouty handles the rest: it pushes tagged images, consumes the config directory, interpolates env vars, and launches the run.
 
 ## Environment Setup
 
@@ -35,12 +33,11 @@ Before submitting to Antithesis, test locally:
 
 ```sh
 export ANTITHESIS_REPOSITORY=registry.example.com/team/project
-export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ)
 
 # Build images (use run_in_background: true to avoid timeouts)
-podman compose -f antithesis/build/docker-compose.yaml build
+podman compose -f antithesis/config/docker-compose.yaml build
 
-# Submit run (same shell, so ${BUILD_TAG} resolves the same way in the runtime compose)
+# Submit run
 snouty run \
   --webhook basic_test \
   --config antithesis/config \

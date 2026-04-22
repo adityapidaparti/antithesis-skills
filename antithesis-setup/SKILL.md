@@ -2,8 +2,8 @@
 name: antithesis-setup
 description: >
   Scaffold the Antithesis harness: initialize the working directory, write
-  Dockerfiles, a build-only compose file, and a runtime docker-compose.yaml,
-  and prepare to submit your first Antithesis test run.
+  Dockerfiles and docker-compose.yaml with build directives, and prepare
+  to submit your first Antithesis test run.
 compatibility: Requires docker (or podman) with compose and snouty (https://github.com/antithesishq/snouty).
 metadata:
   version: "2026-04-20 bc08fb6"
@@ -18,8 +18,7 @@ in a mostly idle, ready state.
 
 Success means:
 
-- `antithesis/config/docker-compose.yaml` exists, is runtime-only (`image:` references; no `build:` directives), and all local SUT images are tagged with `${BUILD_TAG}` rather than `:latest`
-- `antithesis/build/docker-compose.yaml` exists and contains `build:` + matching `${BUILD_TAG}`-tagged `image:` entries for every locally-built SUT service
+- `antithesis/config/docker-compose.yaml` exists and required SUT images are referenced with `build:` directives
 - `snouty validate` on `antithesis/config/` succeeds
 - the SUT dependency graph includes the relevant Antithesis SDK where assertions or lifecycle hooks will run
 - at least one minimal bootstrap property exists in a simple SUT path and is expected to show up in the first Antithesis run
@@ -53,8 +52,8 @@ This skill is broken out into multiple steps, each in a different reference file
 
 - `references/directory-init.md`: initialize or merge the `antithesis/` directory from `assets/antithesis/`
 - `references/instrumentation.md`: decide how each SUT service is instrumented, how the SDK is installed, how symbols are delivered, and where the bootstrap property lives
-- `references/docker-images.md`: create or adapt Dockerfiles for SUT components and write `antithesis/build/docker-compose.yaml` (build spec, `${BUILD_TAG}` tagging)
-- `references/docker-compose.md`: write the runtime `antithesis/config/docker-compose.yaml` (`image:` only, no `build:`)
+- `references/docker-images.md`: create or adapt Dockerfiles for SUT components
+- `references/docker-compose.md`: write `antithesis/config/docker-compose.yaml`
 - `references/config-dir.md`: understand what belongs in `antithesis/config/`
 - `references/submit-and-test.md`: test locally and submit the first run
 
@@ -74,7 +73,7 @@ This skill is broken out into multiple steps, each in a different reference file
   complete until the relevant images expose `/opt/antithesis/catalog/` or
   `/symbols/` correctly for their language.
 - Treat local testing as required before the first submission.
-- Use `snouty run` directly to submit runs. Before `snouty run`, export `BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ)` and run `compose build -f antithesis/build/docker-compose.yaml` in the same shell so images are up to date and the runtime compose interpolates the same tag.
+- Use `snouty run` directly to submit runs. Run `compose build` before `snouty run` to ensure images are up to date.
 - Do not add a separate Dockerfile under `antithesis/config/` unless the
   deployment explicitly requires it.
 - Disable color/ANSI output in every container. Antithesis stores raw bytes and
@@ -89,14 +88,9 @@ Before declaring this skill complete, review your work against the criteria belo
 
 Review criteria:
 
-- `antithesis/config/docker-compose.yaml` exists, has a top-level `name:` set to the project name, and every service uses `image:` only — no `build:` directives
-- `antithesis/build/docker-compose.yaml` exists and every locally-built SUT service has both `build:` and an `image:` tag that matches the runtime compose (top-level `name:` is optional on the build compose)
-- Service keys match across build and runtime compose files for each local service, using the short unprefixed form (e.g. `server`, not `foobar-server`)
-- Locally-built SUT images are tagged with `${BUILD_TAG:?...}` (a UTC datetime, guarded so compose errors out if unset), not `:latest`, and the same interpolation appears in both compose files
-- Every service in both compose files includes `platform: linux/amd64`
-- Every service in the runtime compose has `hostname:` set to match its `container_name:`, and neither uses underscores
-- Every service in the runtime compose has `init: true` set so the service process does not run as pid 1 (needed for core dump collection)
-- Cross-service dependencies in the runtime compose use `depends_on` with `condition: service_healthy` against a defined `healthcheck`, not plain `depends_on`
+- `antithesis/config/docker-compose.yaml` exists and every service has `build:` (for local images) or `image:` (for public images) configured correctly
+- Every service in docker-compose.yaml includes `platform: linux/amd64`
+- Every service has `hostname:` set to match its `container_name:`
 - The instrumentation inventory from `references/instrumentation.md` is fully implemented: each service is instrumented, cataloged-only, or explicitly documented as uninstrumented
 - The relevant Antithesis SDK is installed in the SUT dependency graph
 - A bootstrap property exists in a simple, guaranteed-to-run code path (not behind rare behavior)
@@ -104,7 +98,6 @@ Review criteria:
 - The `setup_complete` signal is wired in at least one entrypoint
 - `snouty validate` on `antithesis/config/` succeeds
 - All built images target `amd64` (verified via `podman image inspect` or `docker image inspect`)
-- Every image Antithesis runs has `NO_COLOR=1` set via the Dockerfile (preferred) or the runtime compose `environment:` block; the build compose is not required to set `NO_COLOR` because its services are never run
-- The runtime compose does not set a custom `logging:` driver, does not configure any `internal: true` network, and does not set `pull_policy:` — each would break Antithesis's own log collection, networking, or image pulling
+- Every service has `NO_COLOR=1` set in its environment (via docker-compose.yaml and/or Dockerfile) to prevent ANSI escape codes in container output
 - The harness is ready for the `antithesis-workload` skill — test template directories exist or are wired for later use
 - If the user asks to launch a run, the `antithesis-launch` skill is used instead of running `snouty run` directly

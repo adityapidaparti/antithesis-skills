@@ -21,11 +21,10 @@ metadata:
 
 Launch an Antithesis run in this order only:
 
-1. export `BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ)` — datetime tag shared by the build and runtime compose files
-2. `docker compose -f <harness>/build/docker-compose.yaml build`
-3. `snouty validate <harness>/config`
-4. if validation fails, stop and report the error
-5. `snouty run` — in the same shell so `${BUILD_TAG}` resolves consistently
+1. `docker compose build`
+2. `snouty validate`
+3. if validation fails, stop and report the error
+4. `snouty run`
 
 ## Required Input
 
@@ -35,13 +34,11 @@ Launch an Antithesis run in this order only:
 
 - Start from any user-provided path, command, or Antithesis directory name.
 - Otherwise, inspect the repo to understand how the harness is wired. Check nearby `AGENTS.md`, `README*`, `Makefile*`, and Antithesis-specific scripts before choosing commands.
-- Find the **runtime** compose by locating the `docker-compose.yaml` intended for Antithesis — the one snouty consumes. Prefer directories like `antithesis/config`, but support non-standard layouts.
-- Find the **build** compose by looking for a sibling `build/docker-compose.yaml` (typical layout: `antithesis/build/docker-compose.yaml` alongside `antithesis/config/docker-compose.yaml`). If only a combined compose exists (older harness that still has `build:` directives in the config compose), use the config compose for the build step and warn the user that the harness predates the build/runtime split.
+- Find the config directory by locating the `docker-compose.yaml` intended for Antithesis. Prefer directories like `antithesis/config`, but support non-standard layouts.
 - Treat these as strong Antithesis signals: nearby `scratchbook/` or `test/` directories, compose content mentioning `/opt/antithesis`, `ANTITHESIS_` env vars, `setup_complete`, or existing `snouty` examples.
-- If multiple compose files look plausible, prefer the ones referenced by repo docs or existing `snouty run` examples. If the choice is still ambiguous, ask the user instead of guessing.
-- Use the directory containing the runtime compose as the `snouty validate <CONFIG>` and `snouty run --config <CONFIG>` argument.
-- Build against the build compose with `docker compose -f <BUILD_COMPOSE> build`. If `docker compose` is unavailable, fall back to `docker-compose -f ... build`.
-- Export `BUILD_TAG` in the same shell before the build and keep it exported through `snouty run` — both compose files interpolate it.
+- If multiple compose files look plausible, prefer the one referenced by repo docs or existing `snouty run` examples. If the choice is still ambiguous, ask the user instead of guessing.
+- Use the directory containing `docker-compose.yaml` as the `snouty validate <CONFIG>` and `snouty run --config <CONFIG>` argument.
+- Build against that exact file with `docker compose -f <CONFIG>/docker-compose.yaml build`. If `docker compose` is unavailable, fall back to `docker-compose -f ... build`.
 
 ## Run Arguments
 
@@ -59,8 +56,7 @@ Launch an Antithesis run in this order only:
 - Do not run `snouty run` unless the build succeeded and `snouty validate` exited successfully.
 
 ```sh
-export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ)
-docker compose -f "$BUILD_COMPOSE" build
+docker compose -f "$CONFIG_DIR/docker-compose.yaml" build
 snouty validate "$CONFIG_DIR"
 snouty run \
   --webhook "$WEBHOOK" \
@@ -71,8 +67,6 @@ snouty run \
   --description "$DESCRIPTION"
 ```
 
-`$BUILD_COMPOSE` is typically `$CONFIG_DIR/../build/docker-compose.yaml`. For older harnesses without a separate build compose, `$BUILD_COMPOSE` may equal `$CONFIG_DIR/docker-compose.yaml`.
-
 ## Output
 
 - Report the config directory, compose build command, validate command, and final `snouty run` command shape before submission.
@@ -80,10 +74,8 @@ snouty run \
 
 ## Self-Review
 
-- The chosen config directory is the one that actually contains the Antithesis runtime `docker-compose.yaml` (the one snouty consumes).
-- The build step used the build compose (`antithesis/build/docker-compose.yaml` in the standard layout), not the runtime compose.
-- `BUILD_TAG` was exported before build and remained exported through `snouty run`, so both compose files interpolate the same datetime tag.
-- Validate and run both target the runtime config directory.
+- The chosen config directory is the one that actually contains the Antithesis `docker-compose.yaml`.
+- The build, validate, and run steps all point at the same config.
 - `snouty validate` succeeded before `snouty run` was invoked.
 - The run set `source`, `test-name`, `description`, and `duration` explicitly.
 - Missing blockers such as `duration`, `ANTITHESIS_REPOSITORY`, or an ambiguous config location caused a stop instead of a bad submission.
