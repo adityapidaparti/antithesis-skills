@@ -65,8 +65,6 @@ Ensure at least one entrypoint emits the `setup_complete` event. Use `antithesis
 
 ## Runtime Compose Rules
 
-A few specific rules from the Antithesis Docker best practices guide (`https://antithesis.com/docs/best_practices/docker_best_practices/`) that shape the runtime compose:
-
 ### Set `init: true` on every service
 
 Without it, the service's own entrypoint becomes pid 1 — and Antithesis cannot collect core dumps from a pid 1 process. `init: true` inserts a tiny init process so the real service runs under it and crashes remain diagnosable.
@@ -92,11 +90,11 @@ services:
         condition: service_healthy
 ```
 
-### Things not to set
+### Things NOT to set
 
-- **`logging:` driver** — do not override. Antithesis collects stdout/stderr directly; a custom driver will still generate logs, but they will not appear in the debugging artifacts.
-- **`internal: true` on any network** — do not configure. It isolates the service from the Antithesis network and breaks connectivity.
-- **`pull_policy:`** — do not set. The Antithesis environment has no internet access, so anything that tries to pull at runtime will fail. Images must already be present before the run starts.
+- **`logging:` driver** — do NOT override. Antithesis collects stdout/stderr directly; a custom driver will still generate logs, but they will not appear in the debugging artifacts.
+- **`internal: true` on any network** — do NOT configure. It isolates the service from the Antithesis network and breaks connectivity.
+- **`pull_policy:`** — do NOT set. The Antithesis environment has no internet access, so anything that tries to pull at runtime will fail. Images must already be present before the run starts.
 
 ## Named Volumes
 
