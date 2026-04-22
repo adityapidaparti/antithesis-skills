@@ -1,43 +1,75 @@
 # TODO: replace this docker-compose file with a working Antithesis test harness
 # for this project.
 #
+# This file is RUNTIME-ONLY. It must not contain `build:` directives. Images
+# here are referenced by tag; building them is the job of the separate
+# `antithesis/build/docker-compose.yaml`. That split keeps this file — the one
+# snouty actually consumes — focused on how the system runs, and lets builds
+# cache independently.
+#
+# Locally-built SUT images should be tagged with ${BUILD_TAG} (a UTC datetime
+# set before `compose build`), NOT `:latest`. Both this file and the build
+# compose must reference the same `${BUILD_TAG}` so the tag built and the tag
+# run are the same. `snouty run` must be invoked in the same shell session as
+# the build so compose can interpolate the variable consistently.
+#
 # Set `name:` to the project name so Compose auto-prefixes service containers.
 # Prefix `container_name:` and `image:` with the project name.
 # Set `hostname:` to match `container_name:` on every service — Antithesis uses
 # container names for fault injection and log attribution.
-# Local images use `build:` so `compose build` can build them before `snouty run`.
-# Public images (e.g. postgres, redis) use `image:` directly.
+# Local images use `image:` with a tag produced by `antithesis/build/docker-compose.yaml`.
+# Public images (e.g. postgres, redis) use `image:` directly and stay pinned to
+# an upstream version.
 # Every service MUST include `platform: linux/amd64` — Antithesis runs on x86-64.
 # Every service MUST set `NO_COLOR=1` — Antithesis stores raw bytes and does
 # not render ANSI escape codes, so color output is garbage.
+#
+# Use `${BUILD_TAG:?...}` rather than bare `${BUILD_TAG}` so compose errors
+# out loudly when the variable is unset instead of silently resolving to an
+# empty string and falling back to `:latest` or a malformed tag.
+#
+# Set `init: true` on every service. Antithesis cannot collect core dumps from
+# a process running as pid 1; `init: true` inserts a tiny init process so the
+# real service runs under it.
+#
+# Do not use underscores in hostname or container_name — they are not valid
+# DNS label characters. Use hyphens (`foobar-server`, not `foobar_server`).
 #
 # Example:
 #   name: foobar
 #
 #   services:
-#     server:
-#       container_name: foobar-server
-#       hostname: foobar-server
-#       platform: linux/amd64
-#       build:
-#         context: ../..           # repo root (relative to this file)
-#         dockerfile: Dockerfile
-#       image: foobar-server:latest
-#       environment:
-#         NO_COLOR: "1"
-#
 #     postgres:
 #       container_name: foobar-postgres
 #       hostname: foobar-postgres
 #       platform: linux/amd64
 #       image: docker.io/library/postgres:17.2
+#       init: true
 #       environment:
 #         NO_COLOR: "1"
+#       healthcheck:
+#         test: ["CMD-SHELL", "pg_isready -U postgres"]
+#         interval: 2s
+#         timeout: 2s
+#         retries: 30
+#
+#     server:
+#       container_name: foobar-server
+#       hostname: foobar-server
+#       platform: linux/amd64
+#       image: foobar-server:${BUILD_TAG:?set BUILD_TAG before compose build (export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ))}
+#       init: true
+#       environment:
+#         NO_COLOR: "1"
+#       depends_on:
+#         postgres:
+#           condition: service_healthy
 
 services:
   noop:
     platform: linux/amd64
     image: debian:stable-slim
+    init: true
     environment:
       NO_COLOR: "1"
     command: ["sh", "-c", "tail -f /dev/null"]

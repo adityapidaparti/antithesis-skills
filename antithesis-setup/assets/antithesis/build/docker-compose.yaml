@@ -1,0 +1,80 @@
+# TODO: replace this docker-compose file with the build spec for this project.
+#
+# This file is BUILD-ONLY. It lives outside `antithesis/config/` because snouty
+# consumes the whole config directory and build-only inputs should not land
+# there. The Antithesis-facing runtime config in `antithesis/config/docker-compose.yaml`
+# references `image:` tags that this file produces.
+#
+# Each locally-built SUT service goes here with BOTH `build:` (context,
+# dockerfile, target) AND `image:` (the tag the runtime compose references).
+# The `image:` tag here MUST match the `image:` reference in the runtime
+# compose, service-for-service.
+#
+# Tag locally-built images with a UTC datetime via ${BUILD_TAG}, NOT `:latest`.
+# `:latest` silently pins to whatever you tagged last and makes it easy to run
+# against stale bits. A datetime tag surfaces build provenance in triage.
+# Use `${BUILD_TAG:?...}` rather than bare `${BUILD_TAG}` so compose errors
+# out loudly when the variable is unset instead of silently resolving to an
+# empty string.
+#
+# Every service MUST include `platform: linux/amd64` — Antithesis runs on
+# x86-64, so builds on ARM hosts need this to produce the correct architecture.
+#
+# Public images (postgres, redis, etc.) do NOT belong here — they are pulled at
+# run time by the runtime compose directly.
+#
+# The top-level `name:` here is optional and used only for local compose
+# project scoping. It does not affect the runtime compose or snouty.
+#
+# Build with (same shell session as the later `snouty validate` and `snouty run`):
+#   export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ)
+#   podman compose -f antithesis/build/docker-compose.yaml build
+#   # or: docker compose -f antithesis/build/docker-compose.yaml build
+#
+# Structure services by build velocity: put the heavy, instrumented SUT in one
+# stage (cached across config/workload edits) and thin helpers in their own
+# stages. See the "Build Velocity" section of references/docker-images.md.
+# Rebuild one service at a time with `compose build <service>` to keep
+# iteration fast.
+#
+# Example:
+#   name: foobar-build
+#
+#   services:
+#     # Heavy: rebuilds only when SUT source or deps change.
+#     server:
+#       platform: linux/amd64
+#       build:
+#         context: ../..
+#         dockerfile: antithesis/Dockerfile
+#         target: server
+#       image: foobar-server:${BUILD_TAG:?set BUILD_TAG before compose build (export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ))}
+#
+#     # Thin: rebuilds fast when config files change; doesn't invalidate server.
+#     config:
+#       platform: linux/amd64
+#       build:
+#         context: ../..
+#         dockerfile: antithesis/Dockerfile
+#         target: config
+#       image: foobar-config:${BUILD_TAG:?set BUILD_TAG before compose build (export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ))}
+#
+#     # Thin: rebuilds fast when test commands change.
+#     workload:
+#       platform: linux/amd64
+#       build:
+#         context: ../..
+#         dockerfile: antithesis/Dockerfile
+#         target: workload
+#       image: foobar-workload:${BUILD_TAG:?set BUILD_TAG before compose build (export BUILD_TAG=$(date -u +%Y%m%dT%H%M%SZ))}
+
+# The `noop` service below is a placeholder so this file parses before you
+# have added real build entries. It uses `image:` without `build:`, which
+# violates the contract this file enforces for real SUT services — that is
+# deliberate, because `compose build` will refuse to run on an empty
+# `services:` map. Delete `noop` as soon as you add a real build entry.
+services:
+  noop:
+    platform: linux/amd64
+    image: debian:stable-slim
+    command: ["true"]
